@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useFlow } from '@genkit-ai/next/client';
-import { generateRecipes } from '@/ai/flows/generate-recipes-from-ingredients';
+import { useStreamFlow } from '@genkit-ai/next/client';
+import { generateRecipes, type GenerateRecipesOutput } from '@/ai/flows/generate-recipes-from-ingredients';
 import { useToast } from "@/hooks/use-toast";
 
 import Header from '@/components/header';
@@ -12,8 +12,16 @@ import RecipeList from '@/components/recipe-list';
 
 export default function Home() {
   const { toast } = useToast();
-  const [generateRecipesFlow, { data, pending, error }] = useFlow(generateRecipes);
+  const [recipes, setRecipes] = useState<GenerateRecipesOutput['recipes']>([]);
   const [hasSearched, setHasSearched] = useState(false);
+
+  const { stream, pending, error, data } = useStreamFlow(generateRecipes);
+
+  useEffect(() => {
+    if (data?.recipes) {
+      setRecipes(data.recipes);
+    }
+  }, [data]);
 
   const handleGetRecipes = async (ingredients: string) => {
     if (!ingredients.trim()) {
@@ -24,8 +32,9 @@ export default function Home() {
       });
       return;
     }
+    setRecipes([]);
     setHasSearched(true);
-    await generateRecipesFlow({ ingredients });
+    await stream({ ingredients });
   };
   
   useEffect(() => {
@@ -37,8 +46,6 @@ export default function Home() {
       });
     }
   }, [error, toast]);
-  
-  const recipes = data?.recipes || [];
   
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">

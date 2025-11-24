@@ -47,8 +47,8 @@ const checkMissingIngredientsTool = ai.defineTool({
     }
 });
 
-export async function generateRecipes(input: GenerateRecipesInput): Promise<GenerateRecipesOutput> {
-  return generateRecipesFlow(input);
+export async function generateRecipes(input: GenerateRecipesInput, stream: (data: Partial<GenerateRecipesOutput>) => void): Promise<GenerateRecipesOutput> {
+  return generateRecipesFlow(input, stream);
 }
 
 const generateRecipesPrompt = ai.definePrompt({
@@ -82,8 +82,24 @@ const generateRecipesFlow = ai.defineFlow(
     inputSchema: GenerateRecipesInputSchema,
     outputSchema: GenerateRecipesOutputSchema,
   },
-  async input => {
-    const {output} = await generateRecipesPrompt(input);
-    return output!;
+  async (input, stream) => {
+    const {stream: responseStream} = await ai.generate({
+      prompt: generateRecipesPrompt.prompt,
+      input,
+      model: ai.getModel('googleai/gemini-2.5-flash'),
+      output: {
+        schema: generateRecipesPrompt.output.schema,
+      },
+      tools: generateRecipesPrompt.tools,
+      stream: true,
+    });
+    let final;
+    for await (const chunk of responseStream) {
+      if (chunk.output) {
+        stream(chunk.output as any);
+        final = chunk.output;
+      }
+    }
+    return final!;
   }
 );
