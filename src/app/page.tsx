@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useStreamFlow } from '@genkit-ai/next/client';
+import { streamFlow } from '@genkit-ai/next/client';
 import { generateRecipes, type GenerateRecipesOutput } from '@/ai/flows/generate-recipes-from-ingredients';
 import { useToast } from "@/hooks/use-toast";
 
@@ -14,14 +14,18 @@ export default function Home() {
   const { toast } = useToast();
   const [recipes, setRecipes] = useState<GenerateRecipesOutput['recipes']>([]);
   const [hasSearched, setHasSearched] = useState(false);
-
-  const { stream, pending, error, data } = useStreamFlow(generateRecipes);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (data?.recipes) {
-      setRecipes(data.recipes);
+    if (error) {
+      toast({
+        variant: "destructive",
+        title: "An error occurred",
+        description: error.message || "Failed to generate recipes. Please try again.",
+      });
     }
-  }, [data]);
+  }, [error, toast]);
 
   const handleGetRecipes = async (ingredients: string) => {
     if (!ingredients.trim()) {
@@ -32,20 +36,25 @@ export default function Home() {
       });
       return;
     }
+
     setRecipes([]);
     setHasSearched(true);
-    await stream({ ingredients });
-  };
-  
-  useEffect(() => {
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "An error occurred",
-        description: error.message || "Failed to generate recipes. Please try again.",
-      });
+    setLoading(true);
+    setError(null);
+    
+    try {
+      const stream = streamFlow(generateRecipes, { ingredients });
+      for await (const chunk of stream) {
+        if (chunk.recipes) {
+          setRecipes(chunk.recipes);
+        }
+      }
+    } catch (e: any) {
+      setError(e);
+    } finally {
+      setLoading(false);
     }
-  }, [error, toast]);
+  };
   
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -60,8 +69,8 @@ export default function Home() {
               Enter your ingredients and let our chef cook up some delicious ideas for you.
             </p>
           </section>
-          <IngredientForm onSubmit={handleGetRecipes} isLoading={pending} />
-          <RecipeList recipes={recipes} isLoading={pending} hasSearched={hasSearched} />
+          <IngredientForm onSubmit={handleGetRecipes} isLoading={loading} />
+          <RecipeList recipes={recipes} isLoading={loading} hasSearched={hasSearched} />
         </div>
       </main>
       <Footer />
